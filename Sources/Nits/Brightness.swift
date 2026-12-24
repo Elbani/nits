@@ -22,18 +22,38 @@ struct Reading: Equatable {
 /// backlight. macOS has no public API for nits, so this uses the private
 /// CoreBrightness framework and falls back to the IORegistry.
 final class BrightnessReader {
-    private let client: NSObject?
+    private var client: NSObject?
     private let copySel = NSSelectorFromString("copyPropertyForKey:")
 
+    /// Consecutive reads in which the daemon answered nothing at all.
+    private var silentReads = 0
+    private var lastReconnect = Date.distantPast
+
     init() {
+        client = makeClient()
+    }
+
+    private func makeClient() -> NSObject? {
         let path = "/System/Library/PrivateFrameworks/CoreBrightness.framework"
-        if let bundle = Bundle(path: path), bundle.load(),
-           let cls = NSClassFromString("BrightnessSystemClient") as? NSObject.Type {
-            let c = cls.init()
-            client = c.responds(to: copySel) ? c : nil
-        } else {
-            client = nil
+        guard let bundle = Bundle(path: path), bundle.load(),
+              let cls = NSClassFromString("BrightnessSystemClient") as? NSObject.Type else { return nil }
+        let c = cls.init()
+        return c.responds(to: copySel) ? c : nil
+    }
+
+    /// The client does not obviously survive a restart of corebrightnessd.
+    /// When it has gone completely silent for a while, make a new one, at
+    /// most every 30 s so a system that never answers costs nothing.
+    private func reconnectIfSilent(answered: Bool) {
+        if answered {
+            silentReads = 0
+            return
         }
+        silentReads += 1
+        guard silentReads >= 6, Date().timeIntervalSince(lastReconnect) >= 30 else { return }
+        lastReconnect = Date()
+        silentReads = 0
+        client = makeClient()
     }
 
     private func property(_ key: String) -> Any? {
@@ -57,7 +77,11 @@ final class BrightnessReader {
             return registrySDRNits().map { Reading(sdrNits: $0) }
         }
 
-        if (property("CBClamshellState") as? NSNumber)?.boolValue == true { return nil }
+        // The daemon reports the lid state whether it is open or closed, so
+        // no answer here means the connection itself is dead.
+        let clamshell = property("CBClamshellState") as? NSNumber
+        reconnectIfSilent(answered: clamshell != nil)
+        if clamshell?.boolValue == true { return nil }
         if let builtIn = property("CBDisplayIsBuiltIn") as? NSNumber, !builtIn.boolValue {
             return nil
         }
@@ -79,7 +103,7 @@ final class BrightnessReader {
             // The transaction's Lux is from the last brightness change and
             // goes stale; AggregatedLux follows the sensor.
             lux: number("AggregatedLux") ?? t("Lux"),
-            maxSDRNits: number("DisplayNitsMaxSDR") ?? number("DisplayBrightnessMax"),
+            maxSDRNits: number("DisplayNitsMaxSDR"),
             maxPanelNits: number("DisplayNitsMaxPanel"),
             slider: number("DisplayServicesBrightness"),
             autoBrightness: (property("CBAutoBrightnessEnabled") as? NSNumber)?.boolValue

@@ -55,7 +55,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
-        loginItem.state = SMAppService.mainApp.status == .enabled ? .on : .off
+        switch SMAppService.mainApp.status {
+        case .enabled: loginItem.state = .on
+        case .requiresApproval: loginItem.state = .mixed
+        default: loginItem.state = .off
+        }
         refresh()
     }
 
@@ -102,18 +106,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func toggleLaunchAtLogin() {
         let service = SMAppService.mainApp
-        do {
-            if service.status == .enabled {
-                try service.unregister()
-            } else {
-                try service.register()
-            }
-        } catch {
-            let alert = NSAlert()
-            alert.messageText = "Couldn't change Launch at Login"
-            alert.informativeText = error.localizedDescription
-            NSApp.activate(ignoringOtherApps: true)
-            alert.runModal()
+        if service.status == .enabled {
+            do { try service.unregister() } catch { showAlert("Couldn't turn off Launch at Login", error.localizedDescription) }
+            return
         }
+
+        // A login item points at wherever the app is now; from a disk image
+        // that path is gone as soon as the image is ejected.
+        if Bundle.main.bundlePath.hasPrefix("/Volumes/") {
+            showAlert("Move Nits to Applications first",
+                      "Nits is running from a disk image. Drag it to the Applications folder, open it from there, then turn on Launch at Login.")
+            return
+        }
+
+        // register() throws while approval is pending, so judge by the status.
+        let failure: Error?
+        do { try service.register(); failure = nil } catch { failure = error }
+        switch service.status {
+        case .enabled:
+            break
+        case .requiresApproval:
+            showAlert("Allow Nits in Login Items",
+                      "Nits is turned off under Login Items in System Settings. Turn it on there to launch it at login.")
+            SMAppService.openSystemSettingsLoginItems()
+        default:
+            showAlert("Couldn't turn on Launch at Login",
+                      failure?.localizedDescription ?? "macOS did not register Nits as a login item.")
+        }
+    }
+
+    private func showAlert(_ title: String, _ text: String) {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = text
+        NSApp.activate(ignoringOtherApps: true)
+        alert.runModal()
     }
 }
