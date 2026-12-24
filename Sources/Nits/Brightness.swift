@@ -1,0 +1,106 @@
+import Foundation
+import IOKit
+
+/// A snapshot of what the built-in display is emitting right now.
+struct Reading: Equatable {
+    /// Luminance of SDR white (what ordinary UI and text are shown at), in nits.
+    var sdrNits: Double
+    /// Luminance the panel is currently driven to for the brightest HDR pixel, in nits.
+    var hdrNits: Double?
+    /// Ambient light seen by the sensor, in lux.
+    var lux: Double?
+    /// Highest SDR white the brightness slider can reach.
+    var maxSDRNits: Double?
+    /// Highest luminance the panel can produce for HDR content.
+    var maxPanelNits: Double?
+    /// Position of the brightness slider, 0...1.
+    var slider: Double?
+    var autoBrightness: Bool?
+}
+
+/// Reads display luminance from corebrightnessd, the daemon that drives the
+/// backlight. macOS has no public API for nits, so this uses the private
+/// CoreBrightness framework and falls back to the IORegistry.
+final class BrightnessReader {
+    private let client: NSObject?
+    private let copySel = NSSelectorFromString("copyPropertyForKey:")
+
+    init() {
+        let path = "/System/Library/PrivateFrameworks/CoreBrightness.framework"
+        if let bundle = Bundle(path: path), bundle.load(),
+           let cls = NSClassFromString("BrightnessSystemClient") as? NSObject.Type {
+            let c = cls.init()
+            client = c.responds(to: copySel) ? c : nil
+        } else {
+            client = nil
+        }
+    }
+
+    private func property(_ key: String) -> Any? {
+        client?.perform(copySel, with: key)?.takeRetainedValue()
+    }
+
+    private func number(_ key: String) -> Double? {
+        (property(key) as? NSNumber)?.doubleValue
+    }
+
+    func read() -> Reading? {
+        // Without CoreBrightness, the display driver's level is all there is.
+        guard client != nil else {
+            return registrySDRNits().map { Reading(sdrNits: $0) }
+        }
+
+        // Only the built-in panel reports its luminance. With the lid closed
+        // the daemon stops reporting, and the registry keeps a stale level
+        // for the dark panel, so there is nothing truthful to show.
+        if (property("CBClamshellState") as? NSNumber)?.boolValue == true { return nil }
+        if let builtIn = property("CBDisplayIsBuiltIn") as? NSNumber, !builtIn.boolValue {
+            return nil
+        }
+
+        let txn = property("BrightnessTransaction") as? [String: Any]
+        func t(_ key: String) -> Double? {
+            guard let v = (txn?[key] as? NSNumber)?.doubleValue, v.isFinite else { return nil }
+            return v
+        }
+
+        guard let sdr = t("SDR.Nits") ?? number("NitsPhysical") else {
+            return nil
+        }
+
+        return Reading(
+            sdrNits: sdr,
+            hdrNits: t("HDR.Nits"),
+            lux: t("Lux") ?? number("AggregatedLux"),
+            maxSDRNits: number("DisplayNitsMaxSDR") ?? number("DisplayBrightnessMax"),
+            maxPanelNits: number("DisplayNitsMaxPanel"),
+            slider: number("DisplayServicesBrightness"),
+            autoBrightness: (property("CBAutoBrightnessEnabled") as? NSNumber)?.boolValue
+        )
+    }
+
+    /// Fallback for systems without CoreBrightness: the backlight level the display driver publishes, as 16.16
+    /// fixed-point nits. It includes HDR headroom, so it can read higher than
+    /// SDR white while HDR content is on screen.
+    private func registrySDRNits() -> Double? {
+        var iterator: io_iterator_t = 0
+        guard IOServiceGetMatchingServices(
+            kIOMainPortDefault, IOServiceMatching("IOMobileFramebufferShim"), &iterator
+        ) == KERN_SUCCESS else { return nil }
+        defer { IOObjectRelease(iterator) }
+
+        var result: Double?
+        while case let service = IOIteratorNext(iterator), service != 0 {
+            defer { IOObjectRelease(service) }
+            func prop(_ key: String) -> Any? {
+                IORegistryEntryCreateCFProperty(service, key as CFString, kCFAllocatorDefault, 0)?
+                    .takeRetainedValue()
+            }
+            if (prop("external") as? Bool) == true { continue }
+            if let level = prop("IOMFBBrightnessLevel") as? NSNumber {
+                result = level.doubleValue / 65536
+            }
+        }
+        return result
+    }
+}
