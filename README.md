@@ -4,18 +4,16 @@
 
 A macOS menu bar app that shows how bright your display is right now, in nits.
 
-<img src="docs/screenshot.png" width="251" alt="The Nits menu bar item reading 121 nits, with its menu open, in light mode"> <img src="docs/screenshot-dark.png" width="246" alt="The same menu in dark mode">
+<img src="docs/screenshot.png" width="251" alt="The Nits menu in light mode: four tiles showing SDR white, HDR peak, slider and ambient light"> <img src="docs/screenshot-dark.png" width="251" alt="The same menu in dark mode">
 
 The menu bar shows the luminance of SDR white on the built-in display, for
-example `212 nits`, updated twice a second. Click it for more:
+example `212 nits`, updated twice a second. Click it for more, shown as tiles:
 
 - **SDR white** – the brightness ordinary windows and text are shown at, and the most the slider can reach
 - **HDR peak** – what the panel is currently driven to for the brightest HDR pixel, and the panel's maximum
 - **Slider** – the brightness slider position and whether auto-brightness is on
 - **Ambient light** – what the light sensor sees, in lux
 - **Launch at Login**
-
-Choose a reading to copy it to the clipboard.
 
 ## Install
 

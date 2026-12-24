@@ -7,10 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var timer: Timer?
     private var last: Reading??
 
-    private let sdrItem = NSMenuItem()
-    private let hdrItem = NSMenuItem()
-    private let sliderItem = NSMenuItem()
-    private let luxItem = NSMenuItem()
+    private let panel = TilesView()
     private let loginItem = NSMenuItem(
         title: "Launch at Login", action: #selector(toggleLaunchAtLogin), keyEquivalent: "")
 
@@ -31,10 +28,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let menu = NSMenu()
         menu.delegate = self
         menu.autoenablesItems = false
-        for item in [sdrItem, hdrItem, sliderItem, luxItem] {
-            item.isEnabled = false
-            menu.addItem(item)
-        }
+        let panelItem = NSMenuItem()
+        panelItem.view = panel
+        menu.addItem(panelItem)
         menu.addItem(.separator())
         loginItem.target = self
         menu.addItem(loginItem)
@@ -70,43 +66,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         guard let r = reading else {
             statusItem.button?.title = "—"
-            show(sdrItem, "No built-in display brightness available", copyable: false)
-            for item in [hdrItem, sliderItem, luxItem] { item.isHidden = true }
+            panel.show(message: "No built-in display brightness available")
             return
         }
 
         statusItem.button?.title = "\(fmt(r.sdrNits)) nits"
 
-        show(sdrItem, "SDR white: \(fmt(r.sdrNits)) nits" + (r.maxSDRNits.map { " of \(fmt($0))" } ?? ""))
-
+        var tiles = [Tile(name: "SDR white", value: fmt(r.sdrNits), unit: "nits",
+                          detail: r.maxSDRNits.map { "of \(fmt($0))" } ?? "")]
         if let hdr = r.hdrNits {
-            show(hdrItem, "HDR peak: \(fmt(hdr)) nits" + (r.maxPanelNits.map { " of \(fmt($0))" } ?? ""))
+            tiles.append(Tile(name: "HDR peak", value: fmt(hdr), unit: "nits",
+                              detail: r.maxPanelNits.map { "of \(fmt($0))" } ?? ""))
         }
-        hdrItem.isHidden = r.hdrNits == nil
-
         if let slider = r.slider {
-            let auto = r.autoBrightness.map { $0 ? " (auto on)" : " (auto off)" } ?? ""
-            show(sliderItem, "Slider: \(whole(slider * 100))%" + auto)
+            tiles.append(Tile(name: "Slider", value: whole(slider * 100), unit: "%",
+                              detail: r.autoBrightness.map { $0 ? "auto-brightness on" : "auto-brightness off" } ?? ""))
         }
-        sliderItem.isHidden = r.slider == nil
-
-        if let lux = r.lux { show(luxItem, "Ambient light: \(fmt(lux)) lux") }
-        luxItem.isHidden = r.lux == nil
-    }
-
-    /// macOS draws disabled menu items dimmed whatever colour they ask for,
-    /// so the readings are enabled items: full contrast, and choosing one
-    /// copies it to the clipboard.
-    private func show(_ item: NSMenuItem, _ text: String, copyable: Bool = true) {
-        item.title = text
-        item.isEnabled = copyable
-        item.target = self
-        item.action = copyable ? #selector(copyReading(_:)) : nil
-    }
-
-    @objc private func copyReading(_ sender: NSMenuItem) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(sender.title, forType: .string)
+        if let lux = r.lux {
+            tiles.append(Tile(name: "Ambient light", value: fmt(lux), unit: "lux"))
+        }
+        panel.show(tiles)
     }
 
     /// Whole nits, but keep one decimal when very dim so 0.5 and 1.4 differ.
