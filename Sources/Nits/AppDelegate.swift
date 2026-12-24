@@ -82,7 +82,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         if let slider = r.slider {
             let auto = r.autoBrightness.map { $0 ? " (auto on)" : " (auto off)" } ?? ""
-            sliderItem.title = "Slider: \(Int((slider * 100).rounded()))%" + auto
+            sliderItem.title = "Slider: \(whole(slider * 100))%" + auto
         }
         sliderItem.isHidden = r.slider == nil
 
@@ -92,7 +92,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Whole nits, but keep one decimal when very dim so 0.5 and 1.4 differ.
     private func fmt(_ value: Double) -> String {
-        value < 10 ? String(format: "%.1f", value) : String(Int(value.rounded()))
+        value < 10 ? String(format: "%.1f", value) : whole(value)
+    }
+
+    /// Rounds for display without trapping on NaN, infinity or huge values.
+    private func whole(_ value: Double) -> String {
+        Int(exactly: value.rounded()).map(String.init) ?? "—"
     }
 
     @objc private func toggleLaunchAtLogin() {

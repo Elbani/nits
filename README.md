@@ -32,8 +32,10 @@ xattr -d com.apple.quarantine /Applications/Nits.app
 
 - A Mac with a built-in display. External monitors do not report their
   luminance, so with the lid closed or on a desktop Mac the app shows `—`.
-- Developed and tested on an Apple silicon MacBook Pro running macOS 27. It
-  builds for macOS 13 and later, but older systems and Intel Macs are untested.
+- Apple silicon only. The release DMG contains an arm64 binary and does not
+  run on Intel Macs.
+- Developed and tested on a MacBook Pro running macOS 27. It builds for
+  macOS 13 and later, but older systems are untested.
 - macOS has no public API for nits. Nits reads the private CoreBrightness
   framework (the daemon that drives the backlight), with the IORegistry as a
   fallback. A macOS update can break it, and it cannot ship on the App Store.

@@ -40,19 +40,23 @@ final class BrightnessReader {
         client?.perform(copySel, with: key)?.takeRetainedValue()
     }
 
+    /// A numeric property; NaN and infinity count as missing.
     private func number(_ key: String) -> Double? {
-        (property(key) as? NSNumber)?.doubleValue
+        guard let v = (property(key) as? NSNumber)?.doubleValue, v.isFinite else { return nil }
+        return v
     }
 
     func read() -> Reading? {
+        // Only the built-in panel reports its luminance. With the lid closed
+        // the daemon stops reporting, and the registry keeps a stale level
+        // for the dark panel, so there is nothing truthful to show.
+        if lidIsClosed() { return nil }
+
         // Without CoreBrightness, the display driver's level is all there is.
         guard client != nil else {
             return registrySDRNits().map { Reading(sdrNits: $0) }
         }
 
-        // Only the built-in panel reports its luminance. With the lid closed
-        // the daemon stops reporting, and the registry keeps a stale level
-        // for the dark panel, so there is nothing truthful to show.
         if (property("CBClamshellState") as? NSNumber)?.boolValue == true { return nil }
         if let builtIn = property("CBDisplayIsBuiltIn") as? NSNumber, !builtIn.boolValue {
             return nil
@@ -64,14 +68,17 @@ final class BrightnessReader {
             return v
         }
 
-        guard let sdr = t("SDR.Nits") ?? number("NitsPhysical") else {
+        // If a macOS update renames these keys, the registry still has a level.
+        guard let sdr = number("NitsPhysical") ?? t("SDR.Nits") ?? registrySDRNits() else {
             return nil
         }
 
         return Reading(
             sdrNits: sdr,
             hdrNits: t("HDR.Nits"),
-            lux: t("Lux") ?? number("AggregatedLux"),
+            // The transaction's Lux is from the last brightness change and
+            // goes stale; AggregatedLux follows the sensor.
+            lux: number("AggregatedLux") ?? t("Lux"),
             maxSDRNits: number("DisplayNitsMaxSDR") ?? number("DisplayBrightnessMax"),
             maxPanelNits: number("DisplayNitsMaxPanel"),
             slider: number("DisplayServicesBrightness"),
@@ -79,8 +86,18 @@ final class BrightnessReader {
         )
     }
 
-    /// Fallback for systems without CoreBrightness: the backlight level the display driver publishes, as 16.16
-    /// fixed-point nits. It includes HDR headroom, so it can read higher than
+    /// The lid state from the power manager, independent of CoreBrightness.
+    private func lidIsClosed() -> Bool {
+        let root = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPMrootDomain"))
+        guard root != 0 else { return false }
+        defer { IOObjectRelease(root) }
+        let state = IORegistryEntryCreateCFProperty(
+            root, "AppleClamshellState" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue()
+        return (state as? Bool) == true
+    }
+
+    /// Fallback when CoreBrightness has no answer: the backlight level the
+    /// display driver publishes, as 16.16 fixed-point nits. It includes HDR headroom, so it can read higher than
     /// SDR white while HDR content is on screen.
     private func registrySDRNits() -> Double? {
         var iterator: io_iterator_t = 0
@@ -97,7 +114,7 @@ final class BrightnessReader {
                     .takeRetainedValue()
             }
             if (prop("external") as? Bool) == true { continue }
-            if let level = prop("IOMFBBrightnessLevel") as? NSNumber {
+            if let level = prop("IOMFBBrightnessLevel") as? NSNumber, level.doubleValue.isFinite {
                 result = level.doubleValue / 65536
             }
         }
