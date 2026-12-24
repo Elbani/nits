@@ -70,28 +70,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         guard let r = reading else {
             statusItem.button?.title = "—"
-            sdrItem.title = "No built-in display brightness available"
+            show(sdrItem, "No built-in display brightness available", copyable: false)
             for item in [hdrItem, sliderItem, luxItem] { item.isHidden = true }
             return
         }
 
         statusItem.button?.title = "\(fmt(r.sdrNits)) nits"
 
-        sdrItem.title = "SDR white: \(fmt(r.sdrNits)) nits" + (r.maxSDRNits.map { " of \(fmt($0))" } ?? "")
+        show(sdrItem, "SDR white: \(fmt(r.sdrNits)) nits" + (r.maxSDRNits.map { " of \(fmt($0))" } ?? ""))
 
         if let hdr = r.hdrNits {
-            hdrItem.title = "HDR peak: \(fmt(hdr)) nits" + (r.maxPanelNits.map { " of \(fmt($0))" } ?? "")
+            show(hdrItem, "HDR peak: \(fmt(hdr)) nits" + (r.maxPanelNits.map { " of \(fmt($0))" } ?? ""))
         }
         hdrItem.isHidden = r.hdrNits == nil
 
         if let slider = r.slider {
             let auto = r.autoBrightness.map { $0 ? " (auto on)" : " (auto off)" } ?? ""
-            sliderItem.title = "Slider: \(whole(slider * 100))%" + auto
+            show(sliderItem, "Slider: \(whole(slider * 100))%" + auto)
         }
         sliderItem.isHidden = r.slider == nil
 
-        if let lux = r.lux { luxItem.title = "Ambient light: \(fmt(lux)) lux" }
+        if let lux = r.lux { show(luxItem, "Ambient light: \(fmt(lux)) lux") }
         luxItem.isHidden = r.lux == nil
+    }
+
+    /// macOS draws disabled menu items dimmed whatever colour they ask for,
+    /// so the readings are enabled items: full contrast, and choosing one
+    /// copies it to the clipboard.
+    private func show(_ item: NSMenuItem, _ text: String, copyable: Bool = true) {
+        item.title = text
+        item.isEnabled = copyable
+        item.target = self
+        item.action = copyable ? #selector(copyReading(_:)) : nil
+    }
+
+    @objc private func copyReading(_ sender: NSMenuItem) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(sender.title, forType: .string)
     }
 
     /// Whole nits, but keep one decimal when very dim so 0.5 and 1.4 differ.

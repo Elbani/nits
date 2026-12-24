@@ -15,6 +15,8 @@ example `212 nits`, updated twice a second. Click it for more:
 - **Ambient light** – what the light sensor sees, in lux
 - **Launch at Login**
 
+Choose a reading to copy it to the clipboard.
+
 ## Install
 
 Download `Nits-<version>.dmg` from the [releases page](https://github.com/Elbani/nits/releases),
