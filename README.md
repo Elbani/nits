@@ -20,8 +20,8 @@ example `212 nits`, updated twice a second. Click it for more, shown as tiles:
 Download `Nits-<version>.dmg` from the [releases page](https://github.com/Elbani/nits/releases),
 open it and drag Nits to Applications.
 
-The app is signed with a Developer ID and notarized by Apple, so it opens
-without a Gatekeeper warning. Each release lists a SHA-256 checksum.
+The app is signed with a Developer ID and notarized by Apple, so it just
+works. Each release lists a SHA-256 checksum.
 
 ## Requirements and limits
 
