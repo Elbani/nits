@@ -20,13 +20,8 @@ example `212 nits`, updated twice a second. Click it for more, shown as tiles:
 Download `Nits-<version>.dmg` from the [releases page](https://github.com/Elbani/nits/releases),
 open it and drag Nits to Applications.
 
-The app is not notarized, so macOS blocks it the first time you open it. Go to
-System Settings → Privacy & Security and choose **Open Anyway**, or clear the
-quarantine flag:
-
-```sh
-xattr -d com.apple.quarantine /Applications/Nits.app
-```
+The app is signed with a Developer ID and notarized by Apple, so it opens
+without a Gatekeeper warning. Each release lists a SHA-256 checksum.
 
 ## Requirements and limits
 
@@ -52,9 +47,15 @@ Requires Xcode or the Swift toolchain.
 ./build.sh           # build/Nits.app
 ./build.sh install   # also copy it to /Applications
 ./build.sh dmg       # also package build/Nits-<version>.dmg
+./build.sh notarize  # also notarize and staple the DMG
 ```
 
 The version is `CFBundleShortVersionString` in `Info.plist`.
+
+Builds are ad-hoc signed by default. To sign with your own Developer ID, set
+`NITS_SIGN_IDENTITY` to the certificate name. `notarize` also needs a
+`notarytool` keychain profile, named by `NITS_NOTARY_PROFILE` (default
+`nits-notary`).
 
 The icon is drawn in code. Edit `scripts/make-icon.swift` and run
 `./scripts/make-icon.sh` to regenerate `Resources/AppIcon.icns`.
